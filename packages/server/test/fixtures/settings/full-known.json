@@ -1,0 +1,87 @@
+{
+  "model": "claude-sonnet-4-5",
+  "availableModels": ["claude-sonnet-4-5", "claude-opus-4-5", "claude-haiku-4-5"],
+  "modelOverrides": {
+    "sonnet": "claude-sonnet-4-5",
+    "opus": "claude-opus-4-5",
+    "haiku": "claude-haiku-4-5"
+  },
+  "advisorModel": "claude-opus-4-5",
+  "env": {
+    "ANTHROPIC_API_KEY": "sk-ant-api03-placeholder",
+    "ANTHROPIC_BASE_URL": "https://api.anthropic.com",
+    "ANTHROPIC_MODEL": "claude-sonnet-4-5",
+    "API_TIMEOUT_MS": "60000",
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1"
+  },
+  "apiKeyHelper": "echo $ANTHROPIC_API_KEY",
+  "awsCredentialExport": "aws configure export-credentials --format env",
+  "awsAuthRefresh": "aws sso login",
+  "gcpAuthRefresh": "gcloud auth application-default login",
+  "effortLevel": "high",
+  "alwaysThinkingEnabled": true,
+  "fastMode": false,
+  "autoMemoryEnabled": true,
+  "autoMemoryDirectory": "~/.claude/memory",
+  "autoDreamEnabled": false,
+  "cleanupPeriodDays": 90,
+  "plansDirectory": "~/.claude/plans",
+  "defaultShell": "/bin/zsh",
+  "language": "en-US",
+  "theme": "dark",
+  "spinnerTipsEnabled": true,
+  "prefersReducedMotion": false,
+  "syntaxHighlightingDisabled": false,
+  "terminalTitleFromRename": true,
+  "autoUpdatesChannel": "stable",
+  "minimumVersion": "1.5.0",
+  "attribution": {
+    "coAuthoredBy": true,
+    "coAuthorName": "Claude Sonnet",
+    "coAuthorEmail": "noreply@anthropic.com"
+  },
+  "includeGitInstructions": true,
+  "respectGitignore": true,
+  "disableAllHooks": false,
+  "feedbackSurveyRate": 0.5,
+  "enabledPlugins": {
+    "ccm": true,
+    "git-helper": true,
+    "test-runner": false
+  },
+  "extraKnownMarketplaces": {
+    "internal": {
+      "owner": "anthropic-internal",
+      "repo": "claude-plugins"
+    }
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "echo 'CCM v0.1.0'",
+    "padding": 2
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ccm hook pre-tool-use"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ccm hook post-tool-use"
+          }
+        ]
+      }
+    ]
+  }
+}

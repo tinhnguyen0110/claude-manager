@@ -1,0 +1,34 @@
+# CCM — Claude Code Manager development image
+# Hot-reload dev workflow for Bun workspace packages.
+#
+# Usage:
+#   docker compose -f docker-compose.dev.yml up --build
+
+FROM oven/bun:1.3.0-alpine
+
+RUN apk add --no-cache curl ca-certificates
+
+WORKDIR /app
+
+COPY package.json bun.lock ./
+COPY packages/cli/package.json packages/cli/
+COPY packages/server/package.json packages/server/
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/shared/package.json packages/shared/
+COPY packages/dashboard/package.json packages/dashboard/
+
+RUN bun install --frozen-lockfile --ignore-scripts
+
+COPY tsconfig.base.json ./
+COPY packages/ ./packages/
+
+RUN mkdir -p /home/bun/.ccm/data /home/bun/.claude && \
+    chown -R bun:bun /home/bun /app
+
+USER bun
+ENV HOME=/home/bun \
+    CCM_HOST=0.0.0.0 \
+    CCM_PORT=3456 \
+    NODE_ENV=development
+
+CMD ["bun", "run", "dev"]

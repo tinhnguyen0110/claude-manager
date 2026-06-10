@@ -1,0 +1,73 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Build output
+dist/
+build/
+out/
+.turbo/
+.vite/
+.next/
+storybook-static/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+.pnpm-debug.log*
+
+# Test artifacts
+coverage/
+.nyc_output/
+playwright-report/
+playwright-results.json
+test-results/
+.vitest/
+
+# tsc-emitted artifacts in source dirs (should be in dist/, not src/)
+packages/*/src/**/*.js
+packages/*/src/**/*.d.ts
+packages/*/src/**/*.js.map
+packages/*/src/**/*.d.ts.map
+packages/dashboard/*.js
+packages/dashboard/*.d.ts
+!packages/dashboard/postcss.config.js
+
+# IDE
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# CCM runtime data
+.ccm/data/
+~/.ccm/
+
+# Bun
+bun.lockb
+
+# Misc
+*.tsbuildinfo
+.cache/
+.fuse_hidden*
+docker-compose.dev.yml
+
+# Architect/teammate scratch + auto-generated artifacts
+sprints/scratch-*.md
+packages/dashboard/src/sidebar-items.json

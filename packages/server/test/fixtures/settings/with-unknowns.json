@@ -1,0 +1,21 @@
+{
+  "model": "claude-sonnet-4-5",
+  "theme": "dark",
+  "fastMode": true,
+  "env": {
+    "ANTHROPIC_API_KEY": "sk-ant-api03-placeholder",
+    "CUSTOM_INTERNAL_FLAG": "enabled",
+    "MY_ORG_TELEMETRY_ENDPOINT": "https://telemetry.example.com",
+    "LEGACY_PROXY_URL": "http://proxy.corp:8080"
+  },
+  "skipDangerousModePermissionPrompt": true,
+  "agentPushNotifEnabled": false,
+  "ccmInternalDebugFlag": "verbose",
+  "experimentalParallelSubagents": 4,
+  "orgPolicyOverride": {
+    "allowNetworkAccess": true,
+    "maxSessionDurationMinutes": 240,
+    "restrictedTools": ["ComputerUse"]
+  },
+  "internalBuildTag": "v1.2.3-alpha.4+20260501"
+}

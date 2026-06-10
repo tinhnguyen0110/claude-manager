@@ -1,0 +1,70 @@
+{
+  "model": "claude-sonnet-4-5",
+  "disableAllHooks": false,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "ccm hook pre-tool-use" }]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [{ "type": "command", "command": "ccm hook pre-tool-use --scope file-write" }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          { "type": "command", "command": "ccm hook post-tool-use" },
+          { "type": "command", "command": "logger -t ccm 'tool-use complete'" }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": ".*",
+        "hooks": [{ "type": "command", "command": "ccm hook notification" }]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          { "type": "command", "command": "ccm hook stop" },
+          { "type": "command", "command": "ccm hook session-end" }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": ".*",
+        "hooks": [{ "type": "command", "command": "ccm hook subagent-stop" }]
+      }
+    ],
+    "PreCompact": [
+      {
+        "matcher": ".*",
+        "hooks": [{ "type": "command", "command": "ccm hook pre-compact" }]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": ".*",
+        "hooks": [{ "type": "command", "command": "ccm hook user-prompt" }]
+      }
+    ],
+    "PermissionHandler": [
+      {
+        "matcher": ".*",
+        "hooks": [{ "type": "command", "command": "ccm hook permission" }]
+      }
+    ],
+    "PostCompact": [
+      {
+        "matcher": ".*",
+        "hooks": [{ "type": "command", "command": "ccm hook post-compact" }]
+      }
+    ]
+  }
+}

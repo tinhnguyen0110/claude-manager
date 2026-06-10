@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CCM — Claude Code Manager</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Fraunces:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  html, body { margin: 0; padding: 0; background: #0b0d10; height: 100%; }
+  body { font-family: "Inter", -apple-system, sans-serif; color: #f4f6f8; }
+  #root { height: 100vh; }
+  /* App fills viewport; the shell grid handles internal scroll */
+  .app-host { height: 100vh; padding: 0; }
+  /* Intent mirror takeover */
+  .im-takeover { position: fixed; inset: 0; z-index: 50; overflow-y: auto; background: #0a0b0d; }
+  .im-back {
+    position: fixed; top: 16px; left: 18px; z-index: 60;
+    display: inline-flex; align-items: center; gap: 8px;
+    font-family: "JetBrains Mono", monospace; font-size: 11px;
+    letter-spacing: .08em; text-transform: uppercase;
+    color: #b8b5ad; background: rgba(16,17,20,.85);
+    border: 1px solid #30333a; padding: 7px 13px; cursor: pointer;
+    backdrop-filter: blur(6px);
+  }
+  .im-back:hover { color: #e8e6e1; border-color: #4a4843; }
+</style>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" src="shell.jsx"></script>
+<script type="text/babel" src="screens/s01-dashboard.jsx"></script>
+<script type="text/babel" src="screens/s02-session-live.jsx"></script>
+<script type="text/babel" src="screens/s03-04.jsx"></script>
+<script type="text/babel" src="screens/s05-06.jsx"></script>
+<script type="text/babel" src="screens/s07-08.jsx"></script>
+<script type="text/babel" src="screens/s09-10.jsx"></script>
+<script type="text/babel" src="screens/s11-12.jsx"></script>
+<script type="text/babel" src="screens/s13-14.jsx"></script>
+<script type="text/babel" src="screens/s15-16.jsx"></script>
+<script type="text/babel" src="screens/s17-19.jsx"></script>
+<script type="text/babel" src="screens/s20-history.jsx"></script>
+<script type="text/babel" src="screens/s21-intent-mirror.jsx"></script>
+
+<script type="text/babel" data-presets="react">
+const { useState: useAppState, useEffect: useAppEffect } = React;
+
+// nav id → { component, title }
+const ROUTES = {
+  dashboard:  { c: "S01_Dashboard",            title: "Dashboard" },
+  sessions:   { c: "S02_SessionLive",          title: "Session · live" },
+  replay:     { c: "S03_Timeline",             title: "Session · replay" },
+  history:    { c: "S20_ConversationHistory",  title: "Conversation history" },
+  tasks:      { c: "S04_TaskBoard",            title: "Task board" },
+  plans:      { c: "S05_PlanViewer",           title: "Plan" },
+  analytics:  { c: "S11_Analytics",            title: "Analytics" },
+  hooks:      { c: "S06_Hooks",                title: "Hooks" },
+  agents:     { c: "S07_Agents",               title: "Agents" },
+  skills:     { c: "S08_Skills",               title: "Skills" },
+  mcp:        { c: "S09_MCP",                  title: "MCP servers" },
+  ccsettings: { c: "S10_ClaudeSettings",       title: "Settings" },
+  apiauth:    { c: "S15_ApiAuth",              title: "API & auth" },
+  model:      { c: "S16_ModelConfig",          title: "Model" },
+  providers:  { c: "S19_ProviderConfig",       title: "Providers" },
+  env:        { c: "S13_EnvConfig",            title: "Environment" },
+  flags:      { c: "S14_FeatureFlags",         title: "Feature flags" },
+  plugins:    { c: "S17_Plugins",              title: "Plugins" },
+  statusline: { c: "S18_StatusLine",           title: "Status line" },
+  ccm:        { c: "S12_CCMConfig",            title: "CCM config" },
+};
+
+// active nav id for highlight per route (some share)
+const ACTIVE_MAP = {
+  apiauth: "apiauth", model: "model", env: "env", flags: "flags",
+};
+
+function getHash() {
+  const h = (location.hash || "").replace(/^#\/?/, "");
+  return ROUTES[h] || h === "intent" ? h : "dashboard";
+}
+
+function App() {
+  const [route, setRoute] = useAppState(getHash());
+
+  useAppEffect(() => {
+    const onHash = () => setRoute(getHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  const navigate = (id) => {
+    location.hash = "/" + id;
+    setRoute(id);
+    // scroll main to top on route change
+    requestAnimationFrame(() => {
+      const m = document.querySelector(".main");
+      if (m) m.scrollTop = 0;
+    });
+  };
+
+  // ── Intent Mirror is a full-bleed takeover (its own aesthetic) ──
+  if (route === "intent") {
+    const IM = window.S21_IntentMirror;
+    return (
+      <div className="im-takeover">
+        <button className="im-back" onClick={() => navigate("plans")}>
+          ← back to CCM
+        </button>
+        <IM/>
+      </div>
+    );
+  }
+
+  const def = ROUTES[route] || ROUTES.dashboard;
+  const Screen = window[def.c];
+
+  return (
+    <div className="app-host">
+      <window.Shell active={route} title={def.title} onNavigate={navigate}>
+        {Screen ? <Screen/> : <div style={{ padding: 40 }}>Missing screen: {def.c}</div>}
+      </window.Shell>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>

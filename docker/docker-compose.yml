@@ -1,0 +1,51 @@
+# CCM docker-compose — development + local deployment
+#
+# Usage:
+#   docker compose -f docker/docker-compose.yml up
+#   docker compose -f docker/docker-compose.yml up -d  # detached
+#
+# The ~/.ccm/data volume is mounted so existing auth tokens + DB are accessible.
+# For a clean isolated install, remove the volume mount below.
+
+services:
+  ccm-server:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: ccm-server:latest
+    container_name: ccm-server
+    ports:
+      # Host port 3456 → container port 3456
+      # If you change the port, update CCM_PORT below too
+      - '127.0.0.1:3456:3456'
+    environment:
+      CCM_PORT: '3456'
+      CCM_HOST: '0.0.0.0'
+      # Optional: override data dir (default: /data inside container)
+      # CCM_DATA_DIR: /data
+      # Optional: operator encryption key for credential cipher
+      # CCM_PROFILE_ENCRYPTION_KEY: <base64-encoded 32 bytes>
+    volumes:
+      # Mount host ~/.ccm/data into container — preserves DB, auth token, logs
+      # Change to a named volume for a fully isolated install:
+      #   - ccm_data:/data
+      - '${HOME}/.ccm/data:/data'
+    healthcheck:
+      # CMD form (no shell): alpine runtime has wget available without /bin/sh
+      # (CMD-SHELL was incompatible with distroless; alpine resolves this)
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:3456/health']
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+    # Resource limits (sensible for a local dev tool)
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.5'
+
+# Named volume variant (uncomment and change volumes above for clean isolation)
+# volumes:
+#   ccm_data:

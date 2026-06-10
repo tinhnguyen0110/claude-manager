@@ -1,0 +1,55 @@
+# CCM — Claude Code Manager (Sprint 37 Docker setup)
+#
+# Single service. Loopback-only by default per CLAUDE.md §10 use-case fit
+# (single-user dev tool). Bind 0.0.0.0 inside container; map to 127.0.0.1 on
+# host so it doesn't expose to the network.
+#
+# Volumes:
+#   - ccm-data : persistent CCM DB + auth-token + logs (~/.ccm equivalent)
+#   - ~/.claude:ro : the user's real Claude Code data, mounted read-only so
+#                    the JSONL tracer can ingest events for live observability.
+#
+# Cross-platform CLAUDE_HOME variable (set via .env or shell):
+#   Linux/macOS:        CLAUDE_HOME=$HOME             (e.g. /home/alice)
+#   Windows PowerShell: $env:CLAUDE_HOME = $HOME      (resolves C:\Users\alice)
+#   Windows Git Bash:   export CLAUDE_HOME=$HOME      (resolves /c/Users/alice)
+#   WSL2:               export CLAUDE_HOME=$HOME      (Linux home inside WSL)
+#
+# If unset, compose falls back to `${HOME-/root}` for Unix-only setups.
+# See `.env.example` for an out-of-the-box template.
+
+services:
+  ccm:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ccm:latest
+    container_name: ccm
+    restart: unless-stopped
+    # Map ONLY to loopback — same security posture as `bun run dev` on host.
+    ports:
+      - '127.0.0.1:3456:3456'
+    volumes:
+      - ccm-data:/home/bun/.ccm
+      # Claude Code's persisted projects + settings (read-only — CCM observes
+      # but never writes to user's real Claude data inside the container path).
+      # Resolves CLAUDE_HOME (cross-platform .env-supplied) → USERPROFILE
+      # (Windows native) → HOME (Unix). At least one MUST be set.
+      - ${CLAUDE_HOME:-${USERPROFILE:-${HOME}}}/.claude:/home/bun/.claude:ro
+    environment:
+      CCM_HOST: 0.0.0.0
+      CCM_PORT: 3456
+      NODE_ENV: production
+    healthcheck:
+      test: ['CMD', 'curl', '-sf', 'http://127.0.0.1:3456/health']
+      interval: 15s
+      timeout: 3s
+      # 120s start_period: cold-start ingest of `~/.claude/projects/` runs
+      # through the bind mount which is much slower than the host FS. Heavy
+      # users (1000+ JSONL files) need extra time before health goes green.
+      start_period: 120s
+      retries: 3
+
+volumes:
+  ccm-data:
+    driver: local

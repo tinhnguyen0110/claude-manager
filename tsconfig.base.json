@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "preserve",
+    "strict": true,
+    "noImplicitAny": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "useUnknownInCatchVariables": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "verbatimModuleSyntax": true,
+    "types": ["bun-types"],
+    "baseUrl": ".",
+    "paths": {
+      "@ccm/cli": ["packages/cli/src/index.ts"],
+      "@ccm/cli/*": ["packages/cli/src/*"],
+      "@ccm/server": ["packages/server/src/index.ts"],
+      "@ccm/server/*": ["packages/server/src/*"],
+      "@ccm/dashboard": ["packages/dashboard/src/index.ts"],
+      "@ccm/dashboard/*": ["packages/dashboard/src/*"],
+      "@ccm/contracts": ["packages/contracts/src/index.ts"],
+      "@ccm/contracts/*": ["packages/contracts/src/*"],
+      "@ccm/shared": ["packages/shared/src/index.ts"],
+      "@ccm/shared/*": ["packages/shared/src/*"]
+    }
+  },
+  "exclude": ["node_modules", "dist", "build", ".turbo", ".vite"]
+}

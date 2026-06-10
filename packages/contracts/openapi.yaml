@@ -1,0 +1,2006 @@
+# CCM (Claude Code Manager) — OpenAPI 3.1 contract.
+# Source of truth for §9 in guilds/guilds.md.
+# Schema authored in Sprint 2 (T10). Implementation lands in Sprints 3–6.
+openapi: 3.1.0
+info:
+  title: CCM API
+  version: 0.1.0
+  description: |
+    Control plane for Claude Code CLI. Three surfaces:
+      • POST /hooks/* — fail-safe receivers driven by Claude Code hook scripts (ADR-003).
+        Authentication is OPTIONAL on these endpoints; the server never relies on hook
+        traffic being authenticated. Hook handlers must be idempotent — Claude Code may
+        retry under timeout.
+      • GET/POST/PUT/DELETE /api/* — REST surface for the dashboard. JSON only.
+      • GET /sse — Server-Sent Events stream for real-time dashboard updates.
+
+    All non-streaming responses use the canonical envelope:
+      `{ success: boolean, data: <payload>, warning?: string, error?: ErrorDetails }`
+    (Gate 1 contract per CLAUDE.md §3.6.)
+
+    Error status codes follow REST conventions:
+      400 bad request • 401 auth • 403 forbidden • 404 not found
+      • 422 validation • 429 rate limit • 500 internal.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-ccm-internal
+servers:
+  - url: http://127.0.0.1:3456
+    description: Default local server (per spec §2)
+  - url: http://127.0.0.1:7777
+    description: Alternate dev port
+
+tags:
+  - name: hooks
+    description: |
+      Hook receivers invoked by Claude Code thin-proxy scripts. Fail-safe per ADR-003 —
+      these endpoints SHOULD return 2xx whenever possible so the upstream `|| true`
+      guard never trips. Auth is optional.
+  - name: sessions
+    description: Read-only session/task/plan/tool-call/timeline queries for the dashboard.
+  - name: analytics
+    description: Aggregated cross-session metrics.
+  - name: hooks-mgmt
+    description: CRUD over hook definitions and per-scope hook instances.
+  - name: settings
+    description: settings.json read/write (preserves unknown keys per ADR-007).
+  - name: providers
+    description: Provider profile CRUD + activation (ADR-008, Screen 16).
+  - name: config
+    description: CCM server self-config (port, log level, retention, ...).
+  - name: meta
+    description: Health probe and Server-Sent Events stream.
+
+# ---------------------------------------------------------------------------
+# Security: dashboard endpoints accept a simple bearer token; hook endpoints
+# are public-by-default (auth bypassed under ADR-003). The bearer scheme is a
+# placeholder for v1 — auth hardening lands in v2.
+# ---------------------------------------------------------------------------
+security:
+  - bearerAuth: []
+
+paths:
+  # -----------------------------------------------------------------
+  # Meta
+  # -----------------------------------------------------------------
+  /health:
+    get:
+      tags: [meta]
+      summary: Liveness probe
+      description: |
+        Public, unauthenticated. Used by `ccm status`, Docker healthcheck, and the
+        dashboard "CCM Offline" banner check.
+      operationId: getHealth
+      security: []
+      responses:
+        '200':
+          description: Server is up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthEnvelope'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /sse:
+    get:
+      tags: [meta]
+      summary: Server-Sent Events stream
+      description: |
+        Long-lived `text/event-stream`. Each event is a JSON-encoded
+        `SseEvent`. Clients should reconnect with the standard `Last-Event-ID`
+        header. Unauthenticated in v1 (loopback only).
+      operationId: getSseStream
+      security: []
+      responses:
+        '200':
+          description: Event stream opened
+          headers:
+            Content-Type:
+              schema: { type: string, const: 'text/event-stream' }
+            Cache-Control:
+              schema: { type: string, const: 'no-cache' }
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/SseEvent'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # -----------------------------------------------------------------
+  # Hook receivers (POST) — ADR-003 fail-safe
+  # -----------------------------------------------------------------
+  /hooks/session-start:
+    post:
+      tags: [hooks]
+      summary: SessionStart hook
+      description: Idempotent. Auth optional. Body shape per Claude Code SessionStart event.
+      operationId: hookSessionStart
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionStartPayload'
+      responses:
+        '200': { $ref: '#/components/responses/HookAck' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /hooks/session-end:
+    post:
+      tags: [hooks]
+      summary: SessionEnd / Stop hook
+      description: Idempotent. Records final token totals + ends the session.
+      operationId: hookSessionEnd
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionEndPayload'
+      responses:
+        '200': { $ref: '#/components/responses/HookAck' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /hooks/task-created:
+    post:
+      tags: [hooks]
+      summary: TaskCreated hook (TodoWrite create)
+      operationId: hookTaskCreated
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskHookPayload'
+      responses:
+        '200': { $ref: '#/components/responses/HookAck' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /hooks/task-completed:
+    post:
+      tags: [hooks]
+      summary: TaskCompleted hook (TodoWrite status -> done)
+      operationId: hookTaskCompleted
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskHookPayload'
+      responses:
+        '200': { $ref: '#/components/responses/HookAck' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /hooks/pre-tool-use:
+    post:
+      tags: [hooks]
+      summary: PreToolUse hook (decision-returning)
+      description: |
+        Returns a `HookDecision` (allow / block / inject). The thin-proxy script
+        applies the decision per spec §5. If the server is unreachable the proxy
+        defaults to allow (ADR-003).
+      operationId: hookPreToolUse
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreToolUsePayload'
+      responses:
+        '200':
+          description: Decision returned
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/HookDecision'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /hooks/post-tool-use:
+    post:
+      tags: [hooks]
+      summary: PostToolUse hook
+      operationId: hookPostToolUse
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostToolUsePayload'
+      responses:
+        '200': { $ref: '#/components/responses/HookAck' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /hooks/user-prompt:
+    post:
+      tags: [hooks]
+      summary: UserPromptSubmit hook (Full logging level only)
+      operationId: hookUserPrompt
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserPromptPayload'
+      responses:
+        '200': { $ref: '#/components/responses/HookAck' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /hooks/post-compact:
+    post:
+      tags: [hooks]
+      summary: PostCompact hook
+      operationId: hookPostCompact
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostCompactPayload'
+      responses:
+        '200': { $ref: '#/components/responses/HookAck' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /hooks/permission:
+    post:
+      tags: [hooks]
+      summary: Permission hook (decision-returning)
+      description: |
+        Invoked when Claude Code requests a permission grant. Returns a
+        `HookDecision` (allow / block / inject). Fail-safe: server unreachable
+        → proxy returns allow.
+      operationId: hookPermission
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PermissionHookPayload'
+      responses:
+        '200':
+          description: Decision returned
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/HookDecision'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  # -----------------------------------------------------------------
+  # Sessions (REST, read-only)
+  # -----------------------------------------------------------------
+  /api/sessions:
+    get:
+      tags: [sessions]
+      summary: List sessions
+      operationId: listSessions
+      parameters:
+        - { $ref: '#/components/parameters/QueryStatus' }
+        - { $ref: '#/components/parameters/QueryProjectPath' }
+        - { $ref: '#/components/parameters/QueryLimit' }
+        - { $ref: '#/components/parameters/QueryOffset' }
+        - in: query
+          name: search
+          schema: { type: string, minLength: 1, maxLength: 256 }
+          description: Substring match on id, projectPath, or gitBranch (case-insensitive). Sprint 52A.
+        - in: query
+          name: errorsOnly
+          schema: { type: boolean }
+          description: When true, return only sessions that have at least one tool_call with status=error. Sprint 52A.
+        - in: query
+          name: sinceMs
+          schema: { type: integer, minimum: 0 }
+          description: Filter sessions where startedAt >= sinceMs. Sprint 52A.
+        - in: query
+          name: untilMs
+          schema: { type: integer, minimum: 0 }
+          description: Filter sessions where startedAt < untilMs. Must be > sinceMs. Sprint 52A.
+        - in: query
+          name: sortBy
+          schema: { type: string, enum: [startedAt, costEstimate, duration, errors] }
+          description: Sort column. Default startedAt. Sprint 52A.
+        - in: query
+          name: sortDir
+          schema: { type: string, enum: [asc, desc], default: desc }
+          description: Sort direction. Default desc. Sprint 52A.
+      responses:
+        '200':
+          description: Paginated session list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [items, total]
+                        properties:
+                          items:
+                            type: array
+                            items: { $ref: '#/components/schemas/Session' }
+                          total: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/sessions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [sessions]
+      summary: Get session by id
+      operationId: getSession
+      responses:
+        '200':
+          description: Session detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/sessions/{id}/tasks:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [sessions]
+      summary: List tasks for a session
+      operationId: listSessionTasks
+      responses:
+        '200':
+          description: Tasks for session
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Task' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/sessions/{id}/plans:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [sessions]
+      summary: List plan versions for a session
+      operationId: listSessionPlans
+      responses:
+        '200':
+          description: Plan versions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Plan' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/sessions/{id}/tool-calls:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [sessions]
+      summary: List tool calls for a session
+      operationId: listSessionToolCalls
+      parameters:
+        - { $ref: '#/components/parameters/QueryToolName' }
+        - { $ref: '#/components/parameters/QueryStatus' }
+        - { $ref: '#/components/parameters/QueryLimit' }
+        - { $ref: '#/components/parameters/QueryOffset' }
+      responses:
+        '200':
+          description: Tool calls (paginated)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [items, total]
+                        properties:
+                          items:
+                            type: array
+                            items: { $ref: '#/components/schemas/ToolCall' }
+                          total: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/sessions/{id}/timeline:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [sessions]
+      summary: Time-ordered event timeline for a session
+      description: |
+        Merged stream of session events, tool calls, task transitions, plan
+        versions, deviations, and concerns. Used by Screen 3 (Session Timeline).
+      operationId: getSessionTimeline
+      parameters:
+        - { $ref: '#/components/parameters/QuerySinceMs' }
+        - { $ref: '#/components/parameters/QueryUntilMs' }
+        - { $ref: '#/components/parameters/QueryLimit' }
+      responses:
+        '200':
+          description: Ordered timeline entries
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/TimelineEntry' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  # -----------------------------------------------------------------
+  # Analytics
+  # -----------------------------------------------------------------
+  /api/analytics:
+    get:
+      tags: [analytics]
+      summary: Cross-session aggregates (Screen 12)
+      operationId: getAnalytics
+      parameters:
+        - { $ref: '#/components/parameters/QuerySinceMs' }
+        - { $ref: '#/components/parameters/QueryUntilMs' }
+        - { $ref: '#/components/parameters/QueryProjectPath' }
+        - in: query
+          name: provider
+          schema: { type: string }
+          description: Filter by active provider profile name
+        - in: query
+          name: bucketBy
+          schema: { type: string, enum: [hour, day, week, month, auto], default: auto }
+          description: |
+            Sprint 38D/76A — granularity for tokenSeries buckets.
+            'auto' (default) picks by span: ≤1d→hour, ≤60d→day, ≤365d→week, >365d→month.
+            Explicit 'hour'/'day'/'week'/'month' still respected (backwards compat).
+      responses:
+        '200':
+          description: Analytics payload
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/AnalyticsSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  # Sprint 76 T76-BE-2: per-project aggregation
+  /api/analytics/projects:
+    get:
+      tags: [analytics]
+      summary: Per-project token + session + tool_call counts
+      description: |
+        Returns top N projects by tokens in the given time window.
+        Fixes ProjectBreakdown sessions=0 (was hardcoded 0 in FE).
+        Sprint 76 T76-BE-2.
+      operationId: getAnalyticsProjects
+      parameters:
+        - { $ref: '#/components/parameters/QuerySinceMs' }
+        - { $ref: '#/components/parameters/QueryUntilMs' }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      responses:
+        '200':
+          description: Project breakdown
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [projects]
+                        properties:
+                          projects:
+                            type: array
+                            items:
+                              type: object
+                              required: [path, tokens, sessions, toolCalls]
+                              properties:
+                                path: { type: string }
+                                tokens: { type: integer, minimum: 0 }
+                                sessions: { type: integer, minimum: 0 }
+                                toolCalls: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  # -----------------------------------------------------------------
+  # Hook management
+  # -----------------------------------------------------------------
+  /api/hooks:
+    get:
+      tags: [hooks-mgmt]
+      summary: List hook definitions + active instances
+      operationId: listHooks
+      parameters:
+        - in: query
+          name: scope
+          schema: { $ref: '#/components/schemas/Scope' }
+        - in: query
+          name: builtinOnly
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Hook listing
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [definitions, instances]
+                        properties:
+                          definitions:
+                            type: array
+                            items: { $ref: '#/components/schemas/HookDefinition' }
+                          instances:
+                            type: array
+                            items: { $ref: '#/components/schemas/HookInstance' }
+              example:
+                success: true
+                data:
+                  definitions:
+                    - id: 'hdef_01HZX7Q4T6U7V8W9X0Y1Z2A3'
+                      name: 'CCM Session Logger'
+                      triggerEvent: 'session-start'
+                      executionType: 'script'
+                      actionType: 'observe'
+                      isBuiltin: true
+                      createdAt: 1735000000000
+                  instances:
+                    - id: 'hinst_01HZX7R5U7V8W9X0Y1Z2A3B4'
+                      definitionId: 'hdef_01HZX7Q4T6U7V8W9X0Y1Z2A3'
+                      scope: 'global'
+                      enabled: true
+                      installedAt: 1735000100000
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [hooks-mgmt]
+      summary: Create hook definition (custom; built-ins are seeded)
+      operationId: createHookDefinition
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HookDefinitionCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/HookDefinition' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/hooks/{id}:
+    parameters:
+      - $ref: '#/components/parameters/HookId'
+    put:
+      tags: [hooks-mgmt]
+      summary: Update hook definition or toggle a hook instance
+      description: |
+        Body discriminates: `kind: "definition"` updates a HookDefinition;
+        `kind: "instance"` toggles or rescopes a HookInstance.
+      operationId: updateHook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HookUpdate'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        oneOf:
+                          - $ref: '#/components/schemas/HookDefinition'
+                          - $ref: '#/components/schemas/HookInstance'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [hooks-mgmt]
+      summary: Delete a custom hook definition or instance
+      description: |
+        Built-in hook definitions cannot be deleted (returns 403). Deleting a
+        definition cascades to its instances. Deleting an instance leaves the
+        definition intact.
+      operationId: deleteHook
+      parameters:
+        - in: query
+          name: kind
+          required: true
+          schema:
+            type: string
+            enum: [definition, instance]
+      responses:
+        '204':
+          description: Deleted
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  # -----------------------------------------------------------------
+  # Settings (ADR-007 unknown-keys preserving)
+  # -----------------------------------------------------------------
+  /api/settings:
+    get:
+      tags: [settings]
+      summary: Read settings.json for a scope
+      description: |
+        Returns parsed known fields plus the raw `unknownFields` blob — UI
+        renders the latter in the "Unknown Fields" collapsible per ADR-007.
+      operationId: getSettings
+      parameters:
+        - $ref: '#/components/parameters/QueryScope'
+      responses:
+        '200':
+          description: Settings payload
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/SettingsPayload' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      tags: [settings]
+      summary: Write settings.json (merge-write, preserves unknown keys)
+      description: |
+        ADR-007 contract — server reads existing file, merges incoming `known` +
+        `unknownFields`, writes back. Atomic. Returns the post-write snapshot.
+      operationId: putSettings
+      parameters:
+        - $ref: '#/components/parameters/QueryScope'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsUpdate'
+      responses:
+        '200':
+          description: Settings written
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/SettingsPayload' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  # -----------------------------------------------------------------
+  # Provider profiles (ADR-008, Screen 16)
+  # -----------------------------------------------------------------
+  /api/providers:
+    get:
+      tags: [providers]
+      summary: List provider profiles
+      operationId: listProviders
+      parameters:
+        - in: query
+          name: scope
+          schema: { $ref: '#/components/schemas/ProviderScope' }
+      responses:
+        '200':
+          description: Provider profile list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/ProviderProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [providers]
+      summary: Create a provider profile (encrypts auth_value at rest)
+      operationId: createProvider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderProfileCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/ProviderProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/providers/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    put:
+      tags: [providers]
+      summary: Update a provider profile
+      operationId: updateProvider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderProfileUpdate'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/ProviderProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [providers]
+      summary: Delete a provider profile (cannot delete the active profile)
+      operationId: deleteProvider
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/providers/{id}/activate:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    post:
+      tags: [providers]
+      summary: Activate a provider profile (writes generated env into settings.json)
+      description: |
+        Generates the env-var combination per ADR-008, then performs the same
+        unknown-keys-safe merge-write as `PUT /api/settings`. Returns the
+        post-activation snapshot. Marks the profile `is_active=true` and
+        deactivates any previously-active profile in the same scope.
+      operationId: activateProvider
+      responses:
+        '200':
+          description: Profile activated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: object
+                        required: [profile, settings]
+                        properties:
+                          profile: { $ref: '#/components/schemas/ProviderProfile' }
+                          settings: { $ref: '#/components/schemas/SettingsPayload' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  # -----------------------------------------------------------------
+  # CCM server self-config (Screen 13)
+  # -----------------------------------------------------------------
+  # -----------------------------------------------------------------
+  # MCP server status (Sprint 61E)
+  # -----------------------------------------------------------------
+  /api/mcp/servers/{scope}/{name}/status:
+    get:
+      tags: [meta]
+      summary: Live connection status for an MCP server
+      description: |
+        Probes the MCP server by performing an initialize + tools/list handshake.
+        For stdio servers: spawns the process, completes the handshake, kills it.
+        For http/sse servers: sends JSON-RPC POST to the configured URL.
+        Results cached 30 s per scope+name. Timeout 5 s.
+        Sprint 61E / T61E-1.
+      operationId: getMcpServerStatus
+      parameters:
+        - in: path
+          name: scope
+          required: true
+          schema: { type: string, enum: [user, project] }
+        - in: path
+          name: name
+          required: true
+          schema: { type: string, pattern: '^[a-zA-Z0-9_-]+$' }
+      responses:
+        '200':
+          description: Status result (connected / error / disabled)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/MCPServerStatus' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/config:
+    get:
+      tags: [config]
+      summary: Read CCM server config
+      operationId: getServerConfig
+      responses:
+        '200':
+          description: Config payload
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/ServerConfig' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      tags: [config]
+      summary: Update CCM server config
+      operationId: putServerConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerConfigUpdate'
+      responses:
+        '200':
+          description: Config updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/ServerConfig' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+# ===========================================================================
+# Components
+# ===========================================================================
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        v1 placeholder bearer scheme. Loopback-only deployments may run with
+        no token. Hook receivers are explicitly `security: []`.
+
+  parameters:
+    SessionId:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
+      description: Session id (TEXT primary key)
+    HookId:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    ProviderId:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    QueryScope:
+      in: query
+      name: scope
+      required: true
+      schema: { $ref: '#/components/schemas/SettingsScope' }
+    QueryStatus:
+      in: query
+      name: status
+      schema: { type: string, minLength: 1, maxLength: 32 }
+    QueryProjectPath:
+      in: query
+      name: projectPath
+      schema: { type: string, minLength: 1, maxLength: 1024 }
+    QueryToolName:
+      in: query
+      name: toolName
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    QueryLimit:
+      in: query
+      name: limit
+      schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
+    QueryOffset:
+      in: query
+      name: offset
+      schema: { type: integer, minimum: 0, default: 0 }
+    QuerySinceMs:
+      in: query
+      name: sinceMs
+      schema: { type: integer, minimum: 0 }
+      description: Inclusive lower bound, epoch ms
+    QueryUntilMs:
+      in: query
+      name: untilMs
+      schema: { type: integer, minimum: 0 }
+      description: Exclusive upper bound, epoch ms
+
+  responses:
+    HookAck:
+      description: Hook event accepted
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/HookAckBody' }
+    BadRequest:
+      description: Malformed request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Unauthorized:
+      description: Auth required or invalid
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: Authenticated but not allowed (e.g. delete built-in)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    NotFound:
+      description: Resource does not exist
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    ValidationError:
+      description: Body or query failed Zod validation
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    RateLimited:
+      description: Too many requests
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    InternalError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  schemas:
+    # ---------------- envelopes ----------------
+    Envelope:
+      type: object
+      required: [success]
+      properties:
+        success: { type: boolean }
+        warning: { type: string, maxLength: 2048 }
+        data: {}
+        error: { $ref: '#/components/schemas/ErrorDetails' }
+    ErrorEnvelope:
+      type: object
+      required: [success, error]
+      properties:
+        success: { type: boolean, const: false }
+        error: { $ref: '#/components/schemas/ErrorDetails' }
+        warning: { type: string, maxLength: 2048 }
+    ErrorDetails:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum:
+            - bad_request
+            - unauthorized
+            - forbidden
+            - not_found
+            - validation_failed
+            - rate_limited
+            - internal
+            - hook_payload_invalid
+            - settings_locked
+            - provider_active
+        message: { type: string, minLength: 1, maxLength: 2048 }
+        fieldErrors:
+          type: array
+          description: Populated for `validation_failed` (Zod issue list).
+          items:
+            type: object
+            required: [path, message]
+            properties:
+              path:
+                type: array
+                items:
+                  oneOf: [{ type: string }, { type: integer }]
+              message: { type: string, maxLength: 1024 }
+              code: { type: string, maxLength: 64 }
+
+    HealthEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [status, version]
+              properties:
+                status: { type: string, const: ok }
+                version: { type: string, minLength: 1 }
+                uptimeMs: { type: integer, minimum: 0 }
+      example:
+        success: true
+        data:
+          status: ok
+          version: '0.1.0'
+          uptimeMs: 12345
+
+    HookAckBody:
+      type: object
+      required: [received, recordedAt]
+      properties:
+        received: { type: boolean, description: 'always true; receiver acknowledged the delivery' }
+        recordedAt:
+          {
+            type: integer,
+            format: int64,
+            description: 'unix-ms timestamp when receiver finished persisting',
+          }
+        eventId:
+          {
+            type: integer,
+            minimum: 1,
+            description: 'optional events.id of resulting telemetry row',
+          }
+      example:
+        received: true
+        recordedAt: 1746127845123
+        eventId: 42
+
+    # ---------------- shared enums ----------------
+    MCPServerStatus:
+      type: object
+      required: [status, toolsCount, latencyMs, checkedAt]
+      description: Live connection status for an MCP server. Sprint 61E / T61E-1d.
+      properties:
+        status:
+          type: string
+          enum: [connected, error, disabled]
+          description: |
+            connected = handshake succeeded; error = handshake attempted but failed;
+            disabled = config exists but transport params are invalid/empty (no attempt made).
+        toolsCount: { type: integer, minimum: 0 }
+        latencyMs: { type: integer, minimum: 0, nullable: true }
+        errorMessage: { type: string, maxLength: 1024 }
+        checkedAt: { type: integer, minimum: 0 }
+
+    Scope:
+      type: string
+      enum: [global, project, session]
+      description: Scope for hook instances (sessions/projects/global).
+    SettingsScope:
+      type: string
+      enum: [user, project, local]
+      description: Settings.json scope (per Claude Code semantics).
+    ProviderScope:
+      type: string
+      enum: [global, project]
+    ProviderType:
+      type: string
+      enum: [anthropic, bedrock, vertex, foundry, custom]
+    AuthType:
+      type: string
+      enum: [api_key, bearer, aws, gcp, none]
+    SessionStatus:
+      type: string
+      enum: [active, ended, empty, compacted]
+      description: |
+        active = last event < 5min ago; ended = idle ≥ 5min with output;
+        empty = 0 tokens (never produced anything); compacted = Sprint 1 legacy. Sprint 79.
+    LogLevel:
+      type: string
+      enum: [minimal, standard, full]
+    TaskStatus:
+      type: string
+      enum: [pending, in_progress, blocked, done, deleted]
+    ToolCallStatus:
+      type: string
+      enum: [success, error, blocked]
+    HookExecutionType:
+      type: string
+      enum: [proxy, script, prompt, agent]
+    HookActionType:
+      type: string
+      enum: [observe, block, inject, notify]
+    HookDecisionKind:
+      type: string
+      enum: [allow, block, inject]
+
+    # ---------------- core entities ----------------
+    Session:
+      type: object
+      required: [id, status, logLevel, startedAt, tokenInputTotal, tokenOutputTotal]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        projectPath: { type: string, maxLength: 1024 }
+        status: { $ref: '#/components/schemas/SessionStatus' }
+        logLevel: { $ref: '#/components/schemas/LogLevel' }
+        modelProvider:
+          type: string
+          maxLength: 256
+          description: Active provider profile name at session start.
+        startedAt: { type: integer, minimum: 0 }
+        endedAt: { type: integer, minimum: 0, nullable: true }
+        tokenInputTotal: { type: integer, minimum: 0 }
+        tokenOutputTotal: { type: integer, minimum: 0 }
+        costEstimate: { type: number, minimum: 0 }
+        gitBranch:
+          type: string
+          maxLength: 256
+          description: |
+            Last-observed git branch from the session's JSONL `gitBranch` field
+            (Claude Code records it on every user/assistant line). May be
+            "main", "HEAD" (detached), feature-branch name, or undefined for
+            sessions that pre-date Sprint 38B backfill. Sprint 38B / T38B-3.
+        agentRole:
+          type: string
+          maxLength: 64
+          description: |
+            Agent role detected from the session's JSONL `agentSetting` field
+            or via Sprint 18 architect heuristic (TaskCreate/SendMessage tool
+            usage). One of: 'architect', 'be', 'fe', 'tester', 'designer',
+            etc. Undefined when not detectable. Sprint 15B / T15B-B5.
+        taskCount:
+          type: integer
+          minimum: 0
+          description: |
+            Total task rows for this session. Computed at GET time via a
+            single grouped query — no live SSE update path. Sprint 8 / T_42.
+        taskDoneCount:
+          type: integer
+          minimum: 0
+          description: |
+            Tasks with status='done' for this session. See `taskCount`.
+        errorCount:
+          type: integer
+          minimum: 0
+          description: |
+            Count of tool_calls with status='error' for this session.
+            Computed at GET time via scalar subquery. Always 0 (not null)
+            when no errors exist. Sprint 52A / T52A-8.
+        entrypoint:
+          type: string
+          maxLength: 32
+          nullable: true
+          description: |
+            How the session was launched. Values: cli | sdk-py | sdk-ts | mcp | unknown.
+            Source: JSONL user/assistant line `entrypoint` field (first observed per session).
+            Null for sessions parsed before Sprint 79 backfill. Sprint 79 / T79-BE-3.
+        lastEventAt:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: |
+            MAX(tool_calls.created_at) for this session — timestamp of last tool call.
+            null when session has 0 tool_calls (empty sessions).
+            Used by FE for "Active (Nm ago)" label. Sprint 90D / T90D-BE-1.
+      example:
+        id: 'sess_01HZX7K9P2A1B3C4D5E6F7G8'
+        projectPath: '/Users/dev/projects/ccm'
+        status: active
+        logLevel: standard
+        modelProvider: 'Anthropic Direct'
+        startedAt: 1735000000000
+        endedAt: null
+        tokenInputTotal: 18432
+        tokenOutputTotal: 9216
+        costEstimate: 0.1376
+        taskCount: 5
+        taskDoneCount: 3
+
+    Task:
+      type: object
+      required: [id, sessionId, title, status, toolCallCount]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        sessionId: { type: string, minLength: 1, maxLength: 128 }
+        title: { type: string, minLength: 1, maxLength: 512 }
+        description: { type: string, maxLength: 8192 }
+        status: { $ref: '#/components/schemas/TaskStatus' }
+        startedAt: { type: integer, minimum: 0, nullable: true }
+        completedAt: { type: integer, minimum: 0, nullable: true }
+        toolCallCount: { type: integer, minimum: 0 }
+      example:
+        id: 'task_01HZX7M1Q3R4S5T6U7V8W9X0'
+        sessionId: 'sess_01HZX7K9P2A1B3C4D5E6F7G8'
+        title: 'Implement validation middleware'
+        description: 'Auto-422 Zod middleware in packages/server.'
+        status: in_progress
+        startedAt: 1735000600000
+        completedAt: null
+        toolCallCount: 12
+
+    Plan:
+      type: object
+      required: [id, sessionId, content, version, createdAt]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        sessionId: { type: string, minLength: 1, maxLength: 128 }
+        content: { type: string, maxLength: 65536 }
+        version: { type: integer, minimum: 1 }
+        createdAt: { type: integer, minimum: 0 }
+        planFilePath:
+          type: string
+          maxLength: 2048
+          nullable: true
+          description: |
+            Disk path where Claude Code persisted the plan markdown.
+            Null for legacy rows or older Claude Code versions. Sprint 77.
+        source:
+          type: string
+          enum: [ExitPlanMode]
+          description: |
+            Plan origin. 'ExitPlanMode' = captured from Claude Code built-in Shift+Tab.
+            Sprint 77 scope change: legacy rows deleted; single enum value.
+      example:
+        id: 'toolu_01HZX7N2R4S5T6U7V8W9X0Y1'
+        sessionId: 'sess_01HZX7K9P2A1B3C4D5E6F7G8'
+        content: "# Plan v1\n1. Add validation middleware\n2. Wire into hook routes"
+        version: 1
+        createdAt: 1735000300000
+        planFilePath: '/home/user/.claude/plans/add-validation-middleware.md'
+        source: ExitPlanMode
+
+    ToolCall:
+      type: object
+      required: [id, sessionId, toolName, status, createdAt]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        sessionId: { type: string, minLength: 1, maxLength: 128 }
+        toolName: { type: string, minLength: 1, maxLength: 128 }
+        input: { description: Tool input JSON (any) }
+        output: { description: Tool output JSON (any) }
+        durationMs:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: |
+            Always null in current data. tool_calls rows are PostToolUse events
+            (createdAt = completion time). PreToolUse rows have different IDs with
+            no FK linking them back, so start-time is unrecoverable without a schema
+            change. FE approximates duration as nextCall.createdAt - thisCall.createdAt.
+            Sprint 53A T53A-4 finding.
+        status: { $ref: '#/components/schemas/ToolCallStatus' }
+        createdAt: { type: integer, minimum: 0 }
+        outputPreview:
+          type: string
+          maxLength: 80
+          description: |
+            First 80 characters of the output field stringified, for tooltip preview.
+            Absent when output is null/undefined. Sprint 53A T53A-5.
+      example:
+        id: 'tc_01HZX7P3S5T6U7V8W9X0Y1Z2'
+        sessionId: 'sess_01HZX7K9P2A1B3C4D5E6F7G8'
+        toolName: 'Bash'
+        input: { command: 'ls -la' }
+        output: { stdout: "drwxr-xr-x  6 dev  staff  192 May  1 18:40 .\n", exitCode: 0 }
+        durationMs: 47
+        status: success
+        createdAt: 1735000700000
+
+    Event:
+      type: object
+      required: [id, eventType, payload, createdAt]
+      properties:
+        id: { type: integer, minimum: 1 }
+        sessionId: { type: string, maxLength: 128 }
+        eventType: { type: string, minLength: 1, maxLength: 64 }
+        payload: { description: Arbitrary JSON payload }
+        createdAt: { type: integer, minimum: 0 }
+
+    TimelineEntry:
+      type: object
+      description: |
+        Discriminated by `kind`. Used by Screen 3.
+      required: [kind, atMs]
+      properties:
+        kind:
+          type: string
+          enum:
+            - event
+            - tool_call
+            - task_transition
+            - plan_version
+            - deviation
+            - concern
+        atMs: { type: integer, minimum: 0 }
+        sessionId: { type: string, maxLength: 128 }
+        ref: { description: Entity-specific payload (any of Event/ToolCall/...) }
+
+    AnalyticsSummary:
+      type: object
+      required: [totals, tokenSeries, toolDistribution]
+      properties:
+        totals:
+          type: object
+          required:
+            [
+              sessions,
+              tokensInput,
+              tokensOutput,
+              costEstimate,
+              hooksActive,
+              errorsToday,
+              tasksCompletedToday,
+              hooksFiredToday,
+              costPriorPeriod,
+            ]
+          properties:
+            sessions: { type: integer, minimum: 0 }
+            tokensInput: { type: integer, minimum: 0 }
+            tokensOutput: { type: integer, minimum: 0 }
+            costEstimate: { type: number, minimum: 0 }
+            hooksActive: { type: integer, minimum: 0 }
+            errorsToday: { type: integer, minimum: 0 }
+            tasksCompletedToday: { type: integer, minimum: 0 }
+            hooksFiredToday: { type: integer, minimum: 0 }
+            costPriorPeriod: { type: number, minimum: 0 }
+        tokenSeries:
+          type: array
+          items:
+            type: object
+            required: [bucketMs, tokensIn, tokensOut]
+            properties:
+              bucketMs: { type: integer, minimum: 0 }
+              tokensIn: { type: integer, minimum: 0 }
+              tokensOut: { type: integer, minimum: 0 }
+        toolDistribution:
+          type: array
+          items:
+            type: object
+            required: [toolName, count]
+            properties:
+              toolName: { type: string, minLength: 1, maxLength: 128 }
+              count: { type: integer, minimum: 0 }
+      example:
+        totals:
+          sessions: 12
+          tokensInput: 184320
+          tokensOutput: 92160
+          costEstimate: 1.376
+          hooksActive: 4
+        tokenSeries:
+          - { bucketMs: 1735000000000, tokensIn: 10000, tokensOut: 5000 }
+          - { bucketMs: 1735003600000, tokensIn: 12000, tokensOut: 6000 }
+        toolDistribution:
+          - { toolName: 'Bash', count: 48 }
+          - { toolName: 'Read', count: 36 }
+          - { toolName: 'Edit', count: 24 }
+
+    # ---------------- hooks (defs/instances) ----------------
+    HookDefinition:
+      type: object
+      required: [id, name, triggerEvent, executionType, actionType, isBuiltin, createdAt]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        description: { type: string, maxLength: 2048 }
+        triggerEvent: { type: string, minLength: 1, maxLength: 64 }
+        triggerMatcher: { type: string, maxLength: 512 }
+        executionType: { $ref: '#/components/schemas/HookExecutionType' }
+        actionType: { $ref: '#/components/schemas/HookActionType' }
+        conditionSchema:
+          description: ADR-005 placeholder for v2 rule engine.
+        payloadTemplate: { type: string, maxLength: 16384 }
+        isBuiltin: { type: boolean }
+        createdAt: { type: integer, minimum: 0 }
+      example:
+        id: 'hdef_01HZX7Q4T6U7V8W9X0Y1Z2A3'
+        name: 'CCM Session Logger'
+        description: 'Records every session start event.'
+        triggerEvent: 'session-start'
+        executionType: 'script'
+        actionType: 'observe'
+        isBuiltin: true
+        createdAt: 1735000000000
+
+    HookDefinitionCreate:
+      type: object
+      required: [name, triggerEvent, executionType, actionType]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        description: { type: string, maxLength: 2048 }
+        triggerEvent: { type: string, minLength: 1, maxLength: 64 }
+        triggerMatcher: { type: string, maxLength: 512 }
+        executionType: { $ref: '#/components/schemas/HookExecutionType' }
+        actionType: { $ref: '#/components/schemas/HookActionType' }
+        conditionSchema: {}
+        payloadTemplate: { type: string, maxLength: 16384 }
+
+    HookInstance:
+      type: object
+      required: [id, definitionId, scope, enabled, installedAt]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        definitionId: { type: string, minLength: 1, maxLength: 128 }
+        scope: { $ref: '#/components/schemas/Scope' }
+        projectPath: { type: string, maxLength: 1024 }
+        enabled: { type: boolean }
+        overrides: { description: Per-instance override JSON (any). }
+        installedAt: { type: integer, minimum: 0 }
+      example:
+        id: 'hinst_01HZX7R5U7V8W9X0Y1Z2A3B4'
+        definitionId: 'hdef_01HZX7Q4T6U7V8W9X0Y1Z2A3'
+        scope: 'global'
+        enabled: true
+        installedAt: 1735000100000
+
+    HookUpdate:
+      oneOf:
+        - $ref: '#/components/schemas/HookUpdateDefinition'
+        - $ref: '#/components/schemas/HookUpdateInstance'
+      discriminator:
+        propertyName: kind
+        mapping:
+          definition: '#/components/schemas/HookUpdateDefinition'
+          instance: '#/components/schemas/HookUpdateInstance'
+    HookUpdateDefinition:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, const: definition }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        description: { type: string, maxLength: 2048 }
+        triggerMatcher: { type: string, maxLength: 512 }
+        executionType: { $ref: '#/components/schemas/HookExecutionType' }
+        actionType: { $ref: '#/components/schemas/HookActionType' }
+        conditionSchema: {}
+        payloadTemplate: { type: string, maxLength: 16384 }
+    HookUpdateInstance:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, const: instance }
+        scope: { $ref: '#/components/schemas/Scope' }
+        projectPath: { type: string, maxLength: 1024 }
+        enabled: { type: boolean }
+        overrides: {}
+
+    # ---------------- hook payloads (Claude Code → CCM) ----------------
+    HookPayloadBase:
+      type: object
+      required: [sessionId]
+      properties:
+        sessionId: { type: string, minLength: 1, maxLength: 128 }
+        projectPath: { type: string, maxLength: 1024 }
+        atMs: { type: integer, minimum: 0 }
+        cwd: { type: string, maxLength: 1024 }
+
+    SessionStartPayload:
+      allOf:
+        - $ref: '#/components/schemas/HookPayloadBase'
+        - type: object
+          properties:
+            logLevel: { $ref: '#/components/schemas/LogLevel' }
+            modelProvider: { type: string, maxLength: 256 }
+
+    SessionEndPayload:
+      allOf:
+        - $ref: '#/components/schemas/HookPayloadBase'
+        - type: object
+          properties:
+            tokenInputTotal: { type: integer, minimum: 0 }
+            tokenOutputTotal: { type: integer, minimum: 0 }
+            costEstimate: { type: number, minimum: 0 }
+            reason: { type: string, maxLength: 256 }
+
+    TaskHookPayload:
+      allOf:
+        - $ref: '#/components/schemas/HookPayloadBase'
+        - type: object
+          required: [task]
+          properties:
+            task:
+              type: object
+              required: [id, title, status]
+              properties:
+                id: { type: string, minLength: 1, maxLength: 128 }
+                title: { type: string, minLength: 1, maxLength: 512 }
+                description: { type: string, maxLength: 8192 }
+                status: { $ref: '#/components/schemas/TaskStatus' }
+
+    PreToolUsePayload:
+      allOf:
+        - $ref: '#/components/schemas/HookPayloadBase'
+        - type: object
+          required: [toolName]
+          properties:
+            toolName: { type: string, minLength: 1, maxLength: 128 }
+            toolInput: {}
+            tool_use_id: { type: string, maxLength: 128 }
+
+    PostToolUsePayload:
+      allOf:
+        - $ref: '#/components/schemas/HookPayloadBase'
+        - type: object
+          required: [toolName, status]
+          properties:
+            toolName: { type: string, minLength: 1, maxLength: 128 }
+            toolInput: {}
+            toolOutput: {}
+            durationMs: { type: integer, minimum: 0 }
+            status: { $ref: '#/components/schemas/ToolCallStatus' }
+            tool_use_id: { type: string, maxLength: 128 }
+
+    UserPromptPayload:
+      allOf:
+        - $ref: '#/components/schemas/HookPayloadBase'
+        - type: object
+          required: [prompt]
+          properties:
+            prompt: { type: string, minLength: 0, maxLength: 65536 }
+
+    PostCompactPayload:
+      allOf:
+        - $ref: '#/components/schemas/HookPayloadBase'
+        - type: object
+          properties:
+            tokensBefore: { type: integer, minimum: 0 }
+            tokensAfter: { type: integer, minimum: 0 }
+            summary: { type: string, maxLength: 16384 }
+
+    PermissionHookPayload:
+      allOf:
+        - $ref: '#/components/schemas/HookPayloadBase'
+        - type: object
+          required: [permission]
+          properties:
+            permission:
+              type: object
+              required: [resource, action]
+              properties:
+                resource: { type: string, minLength: 1, maxLength: 256 }
+                action: { type: string, minLength: 1, maxLength: 64 }
+                detail: { type: string, maxLength: 2048 }
+
+    HookDecision:
+      type: object
+      required: [decision]
+      properties:
+        decision: { $ref: '#/components/schemas/HookDecisionKind' }
+        reason: { type: string, maxLength: 2048 }
+        context: { type: string, maxLength: 16384 }
+      example:
+        decision: allow
+        reason: 'passed safety check'
+        context: ''
+
+    # ---------------- settings ----------------
+    SettingsKnown:
+      type: object
+      description: |
+        Strongly-typed view of known settings.json fields. Sprint 7+ may extend
+        this; unknown keys travel via `unknownFields` (ADR-007).
+      properties:
+        model: { type: string, maxLength: 256 }
+        availableModels:
+          type: array
+          items: { type: string, minLength: 1, maxLength: 256 }
+        modelOverrides:
+          type: object
+          additionalProperties: { type: string, maxLength: 256 }
+        advisorModel: { type: string, maxLength: 256 }
+        env:
+          type: object
+          additionalProperties: { type: string, maxLength: 8192 }
+        apiKeyHelper: { type: string, maxLength: 1024 }
+        awsCredentialExport: { type: string, maxLength: 1024 }
+        awsAuthRefresh: { type: string, maxLength: 1024 }
+        gcpAuthRefresh: { type: string, maxLength: 1024 }
+        effortLevel:
+          type: string
+          enum: [low, medium, high, xhigh, max]
+        alwaysThinkingEnabled: { type: boolean }
+        fastMode: { type: boolean }
+        autoMemoryEnabled: { type: boolean }
+        autoMemoryDirectory: { type: string, maxLength: 1024 }
+        autoDreamEnabled: { type: boolean }
+        cleanupPeriodDays: { type: integer, minimum: 0, maximum: 3650 }
+        plansDirectory: { type: string, maxLength: 1024 }
+        defaultShell: { type: string, maxLength: 64 }
+        language: { type: string, maxLength: 64 }
+        theme: { type: string, maxLength: 64 }
+        spinnerTipsEnabled: { type: boolean }
+        prefersReducedMotion: { type: boolean }
+        syntaxHighlightingDisabled: { type: boolean }
+        terminalTitleFromRename: { type: boolean }
+        autoUpdatesChannel:
+          type: string
+          enum: [latest, stable]
+        minimumVersion: { type: string, maxLength: 64 }
+        attribution:
+          type: object
+          properties:
+            coAuthoredBy: { type: boolean }
+            coAuthorName: { type: string, maxLength: 256 }
+            coAuthorEmail: { type: string, format: email, maxLength: 256 }
+        includeGitInstructions: { type: boolean }
+        respectGitignore: { type: boolean }
+        disableAllHooks: { type: boolean }
+        feedbackSurveyRate: { type: number, minimum: 0, maximum: 1 }
+        enabledPlugins:
+          type: object
+          additionalProperties: { type: boolean }
+        extraKnownMarketplaces:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              owner: { type: string, maxLength: 128 }
+              repo: { type: string, maxLength: 128 }
+        statusLine:
+          type: object
+          properties:
+            type:
+              type: string
+              enum: [command, none]
+            command: { type: string, maxLength: 1024 }
+            padding: { type: integer, minimum: 0, maximum: 32 }
+
+    SettingsPayload:
+      type: object
+      required: [scope, known, unknownFields]
+      properties:
+        scope: { $ref: '#/components/schemas/SettingsScope' }
+        path: { type: string, maxLength: 1024 }
+        known: { $ref: '#/components/schemas/SettingsKnown' }
+        unknownFields:
+          type: object
+          description: |
+            Verbatim key/value blob for fields the server does not model
+            (ADR-007). UI renders this in the "Unknown Fields" collapsible.
+          additionalProperties: true
+        updatedAt: { type: integer, minimum: 0 }
+      example:
+        scope: user
+        path: '/Users/dev/.claude/settings.json'
+        known:
+          model: sonnet
+          theme: 'dark-ansi'
+          effortLevel: high
+          alwaysThinkingEnabled: true
+          env:
+            ANTHROPIC_BASE_URL: 'https://api.minimax.io/anthropic'
+        unknownFields:
+          skipDangerousModePermissionPrompt: false
+          agentPushNotifEnabled: true
+        updatedAt: 1735000000000
+
+    SettingsUpdate:
+      type: object
+      description: |
+        Partial update. Server merges `known` over existing known fields
+        and merges `unknownFields` on top, then writes atomically.
+      properties:
+        known: { $ref: '#/components/schemas/SettingsKnown' }
+        unknownFields:
+          type: object
+          additionalProperties: true
+
+    # ---------------- providers (ADR-008) ----------------
+    ProviderProfile:
+      type: object
+      required: [id, name, providerType, authType, modelMappings, isActive, scope, createdAt]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        providerType: { $ref: '#/components/schemas/ProviderType' }
+        baseUrl: { type: string, maxLength: 2048 }
+        authType: { $ref: '#/components/schemas/AuthType' }
+        authValue:
+          type: string
+          maxLength: 8192
+          default: ''
+          description: |
+            Sprint 50D: plain text. Single-user dev tool on loopback —
+            encryption at rest was theatre (filesystem access already exposes
+            secrets via ~/.claude/settings.json + env vars). Empty string =
+            legacy `gcm:` row that lost its master key; user must re-enter.
+        modelMappings:
+          type: object
+          required: [sonnet, opus, haiku]
+          properties:
+            sonnet: { type: string, minLength: 1, maxLength: 256 }
+            opus: { type: string, minLength: 1, maxLength: 256 }
+            haiku: { type: string, minLength: 1, maxLength: 256 }
+        extraEnv:
+          type: object
+          additionalProperties: { type: string, maxLength: 8192 }
+        isActive: { type: boolean }
+        scope: { $ref: '#/components/schemas/ProviderScope' }
+        projectPath: { type: string, maxLength: 1024 }
+        createdAt: { type: integer, minimum: 0 }
+      example:
+        id: 'prov_01HZX8A1B2C3D4E5F6G7H8J9'
+        name: 'MiniMax Production'
+        providerType: custom
+        baseUrl: 'https://api.minimax.io/anthropic'
+        authType: bearer
+        authValue: 'mxk-secret-1234567890abcdef'
+        modelMappings:
+          sonnet: 'MiniMax-M2.7'
+          opus: 'MiniMax-M2.7'
+          haiku: 'MiniMax-M2.7'
+        extraEnv:
+          API_TIMEOUT_MS: '3000000'
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+        isActive: true
+        scope: global
+        projectPath: ''
+        createdAt: 1734000000000
+
+    ProviderProfileCreate:
+      type: object
+      required: [name, providerType, authType, modelMappings, scope]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        providerType: { $ref: '#/components/schemas/ProviderType' }
+        baseUrl: { type: string, maxLength: 2048 }
+        authType: { $ref: '#/components/schemas/AuthType' }
+        authValue:
+          type: string
+          maxLength: 8192
+          writeOnly: true
+          description: |
+            Plain-text credential. Server encrypts at rest (Sprint 13). Never
+            echoed back in any response.
+        modelMappings:
+          type: object
+          required: [sonnet, opus, haiku]
+          properties:
+            sonnet: { type: string, minLength: 1, maxLength: 256 }
+            opus: { type: string, minLength: 1, maxLength: 256 }
+            haiku: { type: string, minLength: 1, maxLength: 256 }
+        extraEnv:
+          type: object
+          additionalProperties: { type: string, maxLength: 8192 }
+        scope: { $ref: '#/components/schemas/ProviderScope' }
+        projectPath: { type: string, maxLength: 1024 }
+
+    ProviderProfileUpdate:
+      type: object
+      description: All fields optional (PATCH-style PUT — partial replace).
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        baseUrl: { type: string, maxLength: 2048 }
+        authType: { $ref: '#/components/schemas/AuthType' }
+        authValue:
+          type: string
+          maxLength: 8192
+          writeOnly: true
+        modelMappings:
+          type: object
+          properties:
+            sonnet: { type: string, minLength: 1, maxLength: 256 }
+            opus: { type: string, minLength: 1, maxLength: 256 }
+            haiku: { type: string, minLength: 1, maxLength: 256 }
+        extraEnv:
+          type: object
+          additionalProperties: { type: string, maxLength: 8192 }
+        scope: { $ref: '#/components/schemas/ProviderScope' }
+        projectPath: { type: string, maxLength: 1024 }
+
+    # ---------------- server config (Screen 13) ----------------
+    ServerConfig:
+      type: object
+      required: [port, host, logLevel, dataRetentionDays, dbPath, version]
+      properties:
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        host: { type: string, minLength: 1, maxLength: 256 }
+        logLevel: { $ref: '#/components/schemas/LogLevel' }
+        dataRetentionDays: { type: integer, minimum: 0, maximum: 3650 }
+        dbPath: { type: string, minLength: 1, maxLength: 1024 }
+        version: { type: string, minLength: 1, maxLength: 64 }
+        uptimeMs: { type: integer, minimum: 0 }
+        eventsPerSec: { type: number, minimum: 0 }
+        memoryRssBytes: { type: integer, minimum: 0 }
+      example:
+        port: 3456
+        host: '127.0.0.1'
+        logLevel: standard
+        dataRetentionDays: 30
+        dbPath: '/Users/dev/.ccm/data/ccm.db'
+        version: '0.1.0'
+        uptimeMs: 12345
+        eventsPerSec: 1.4
+        memoryRssBytes: 41943040
+    ServerConfigUpdate:
+      type: object
+      properties:
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        host: { type: string, minLength: 1, maxLength: 256 }
+        logLevel: { $ref: '#/components/schemas/LogLevel' }
+        dataRetentionDays: { type: integer, minimum: 0, maximum: 3650 }
+        dbPath: { type: string, minLength: 1, maxLength: 1024 }
+
+    # ---------------- SSE ----------------
+    SseEvent:
+      type: object
+      required: [type, atMs]
+      properties:
+        type:
+          type: string
+          enum:
+            - session_started
+            - session_ended
+            - claude_stopped
+            - task_changed
+            - tool_call
+            - plan_updated
+            - deviation
+            - concern
+            - hook_triggered
+            - settings_changed
+            - provider_activated
+            - heartbeat
+        atMs: { type: integer, minimum: 0 }
+        sessionId: { type: string, maxLength: 128 }
+        payload: { description: Type-specific payload (any) }

@@ -1,0 +1,111 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1777640315308,
+      "tag": "0000_init",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1777986000000,
+      "tag": "0001_tracing-cursors",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1777990000000,
+      "tag": "0002_tool-calls-hook-event",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1777991000000,
+      "tag": "0003_sessions-agent-role",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1777995000000,
+      "tag": "0004_idx-tasks-session-status",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1778000000000,
+      "tag": "0005_sessions-transcript-path",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1778010000000,
+      "tag": "0006_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1778020000000,
+      "tag": "0007_references",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1778030000000,
+      "tag": "0008_sessions-git-branch",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1778110000000,
+      "tag": "0009_idx-tool-calls-session-status",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1778200000000,
+      "tag": "0010_plans-source-and-file-path",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1778210000000,
+      "tag": "0011_plans-source-column",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1778300000000,
+      "tag": "0012_sessions-entrypoint",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1778400000000,
+      "tag": "0013_perf-indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1778410000000,
+      "tag": "0014_perf-indexes-started-at",
+      "breakpoints": true
+    }
+  ]
+}

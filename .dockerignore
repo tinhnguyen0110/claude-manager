@@ -1,0 +1,47 @@
+# Sprint 37 — build-context allowlist via excludes (reduces docker build context size).
+
+# Node deps — installed inside the image
+node_modules/
+**/node_modules/
+
+# Build outputs
+**/dist/
+**/.next/
+packages/cli/ccm-cli-*.tgz
+packages/cli/dist/ccm
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Local logs / runtime data
+.ccm/
+*.log
+*.log.*
+**/coverage/
+**/.nyc_output/
+
+# Git internals (build doesn't need them)
+.git/
+.github/
+
+# Tests + fixtures + sprint docs not needed for runtime image
+**/test/
+**/__tests__/
+**/*.test.ts
+**/*.bun.test.ts
+packages/server/test/fixtures/real-jsonl-transcripts/*.jsonl
+**/state.db
+sprints/
+docs/
+
+# Docker tooling (recursive — already used as-is by docker)
+Dockerfile*
+docker-compose*.yml
+.dockerignore
+
+# Misc dev artifacts
+.claude
+docker/*.gz

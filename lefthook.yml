@@ -1,0 +1,16 @@
+pre-commit:
+  parallel: true
+  commands:
+    format:
+      glob: '*.{ts,tsx,js,jsx,json,md,yml,yaml}'
+      run: bunx prettier --check {staged_files}
+    typecheck:
+      glob: '*.{ts,tsx}'
+      run: bun run typecheck
+
+pre-push:
+  commands:
+    unit:
+      run: bun run test:unit
+    contract:
+      run: bun run test:contract

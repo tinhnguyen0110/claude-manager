@@ -1,0 +1,42 @@
+{
+  "name": "@ccm/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "module": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "dev": "bun run --hot src/index.ts",
+    "start": "bun run src/index.ts",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "bun run test:unit && bun run test:bun && bun run test:integration",
+    "test:unit": "vitest run --config vitest.config.ts",
+    "test:bun": "bun test src/db/db.bun.test.ts src/settings/property.bun.test.ts src/tracing/sync/db-writer.bun.test.ts src/tracing/sync/cold-start-catchup.bun.test.ts test/integration/settings-fixtures.bun.test.ts test/integration/rest.bun.test.ts test/integration/sse.bun.test.ts test/integration/tracing-routes.bun.test.ts test/integration/tracing-plans.bun.test.ts test/integration/tracing-pipeline.bun.test.ts test/integration/hooks-drift-sync.bun.test.ts test/integration/hooks-validate.bun.test.ts src/routes/sprint11-settings.bun.test.ts src/routes/sprint12-validation.bun.test.ts src/routes/sprint13a-encryption.bun.test.ts test/integration/sprint13b-cli-providers.bun.test.ts test/integration/sprint15b-tracing-accuracy.bun.test.ts src/routes/agents.bun.test.ts test/integration/sprint15b-lag.bun.test.ts src/routes/mcp.bun.test.ts test/integration/projects-tasks.bun.test.ts test/integration/plans-extractor.bun.test.ts test/integration/agent-files.bun.test.ts test/integration/skill-files.bun.test.ts test/integration/mcp-servers.bun.test.ts test/integration/plugins.bun.test.ts test/integration/status-line.bun.test.ts test/integration/analytics.bun.test.ts test/integration/rules-crud.bun.test.ts test/unit/references-types.bun.test.ts test/unit/references-extractors.bun.test.ts test/integration/references-store.bun.test.ts test/integration/references-route.bun.test.ts test/unit/conversations-encoder.bun.test.ts test/unit/conversations-types.bun.test.ts test/integration/conversations-parser.bun.test.ts test/integration/conversations-route.bun.test.ts test/integration/sessions-query.bun.test.ts test/integration/tool-calls-duration.bun.test.ts test/integration/tool-calls-upsert.bun.test.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "lint": "echo 'no lint yet' && exit 0"
+  },
+  "dependencies": {
+    "@ccm/contracts": "workspace:*",
+    "@ccm/shared": "workspace:*",
+    "chokidar": "^5.0.0",
+    "drizzle-orm": "^0.45.2",
+    "hono": "^4.5.0",
+    "pino": "^9.0.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/supertest": "^7.2.0",
+    "@vitest/coverage-v8": "^4.1.5",
+    "bun-types": "^1.1.0",
+    "drizzle-kit": "^0.31.10",
+    "fast-check": "^4.7.0",
+    "supertest": "^7.2.2",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.5"
+  }
+}

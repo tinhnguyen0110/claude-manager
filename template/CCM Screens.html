@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CCM — Claude Code Manager</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Fraunces:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  html, body { margin: 0; padding: 0; background: #0b0d10; height: 100%; }
+  body { font-family: "Inter", -apple-system, sans-serif; color: #f4f6f8; }
+</style>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" src="design-canvas.jsx"></script>
+<script type="text/babel" src="shell.jsx"></script>
+<script type="text/babel" src="screens/s01-dashboard.jsx"></script>
+<script type="text/babel" src="screens/s02-session-live.jsx"></script>
+<script type="text/babel" src="screens/s03-04.jsx"></script>
+<script type="text/babel" src="screens/s05-06.jsx"></script>
+<script type="text/babel" src="screens/s07-08.jsx"></script>
+<script type="text/babel" src="screens/s09-10.jsx"></script>
+<script type="text/babel" src="screens/s11-12.jsx"></script>
+<script type="text/babel" src="screens/s13-14.jsx"></script>
+<script type="text/babel" src="screens/s15-16.jsx"></script>
+<script type="text/babel" src="screens/s17-19.jsx"></script>
+<script type="text/babel" src="screens/s20-history.jsx"></script>
+<script type="text/babel" src="screens/s21-intent-mirror.jsx"></script>
+
+<script type="text/babel" data-presets="react">
+// Each artboard renders the full app shell with a different active screen
+const W = 1280, H = 820;
+const DesignCanvasC = window.DesignCanvas;
+const DCSectionC = window.DCSection;
+const DCArtboardC = window.DCArtboard;
+
+const Frame = ({ active, title, crumbs, children }) => (
+  <div style={{ width: W, height: H }}>
+    <window.Shell active={active} title={title} crumbs={crumbs}>
+      {children}
+    </window.Shell>
+  </div>
+);
+
+function App() {
+  return (
+    <DesignCanvasC
+      title="CCM — Claude Code Manager"
+      subtitle="12 screens · dark-first developer tool · dense info architecture"
+    >
+      <DCSectionC id="overview" title="Workspace" subtitle="Day-to-day surfaces — what users see most">
+        <DCArtboardC id="s01" label="01 · Dashboard" width={W} height={H}>
+          <Frame active="dashboard" title="Dashboard"><window.S01_Dashboard/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s02" label="02 · Session · Live view" width={W} height={H}>
+          <Frame active="sessions" title="Session · live"><window.S02_SessionLive/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s20" label="02b · Conversation history" width={W} height={H}>
+          <Frame active="history" title="Conversation history"><window.S20_ConversationHistory/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s03" label="03 · Session · Replay" width={W} height={H}>
+          <Frame active="sessions" title="Session · replay"><window.S03_Timeline/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s04" label="04 · Task board" width={W} height={H}>
+          <Frame active="tasks" title="Task board"><window.S04_TaskBoard/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s05" label="05 · Plan viewer" width={W} height={H}>
+          <Frame active="plans" title="Plan"><window.S05_PlanViewer/></Frame>
+        </DCArtboardC>
+      </DCSectionC>
+
+      <DCSectionC id="manager" title="Manager" subtitle="Configuration surfaces — write directly to settings.json / agents/ / skills/">
+        <DCArtboardC id="s06" label="06 · Hooks" width={W} height={H}>
+          <Frame active="hooks" title="Hooks"><window.S06_Hooks/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s07" label="07 · Agents" width={W} height={H}>
+          <Frame active="agents" title="Agents"><window.S07_Agents/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s08" label="08 · Skills" width={W} height={H}>
+          <Frame active="skills" title="Skills"><window.S08_Skills/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s09" label="09 · MCP servers" width={W} height={H}>
+          <Frame active="mcp" title="MCP servers"><window.S09_MCP/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s10" label="10 · Claude settings" width={W} height={H}>
+          <Frame active="ccsettings" title="Settings"><window.S10_ClaudeSettings/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s15" label="10a · API & authentication" width={W} height={H}>
+          <Frame active="ccsettings" title="API & auth"><window.S15_ApiAuth/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s16" label="10b · Model configuration" width={W} height={H}>
+          <Frame active="ccsettings" title="Model"><window.S16_ModelConfig/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s19" label="11 · Provider profiles" width={W} height={H}>
+          <Frame active="providers" title="Providers"><window.S19_ProviderConfig/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s17" label="12 · Plugins & marketplace" width={W} height={H}>
+          <Frame active="plugins" title="Plugins"><window.S17_Plugins/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s18" label="13 · Status line" width={W} height={H}>
+          <Frame active="statusline" title="Status line"><window.S18_StatusLine/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s14" label="14 · Feature flags" width={W} height={H}>
+          <Frame active="ccsettings" title="Feature flags"><window.S14_FeatureFlags/></Frame>
+        </DCArtboardC>
+      </DCSectionC>
+
+      <DCSectionC id="system" title="Insights & system" subtitle="Cross-session view + CCM itself">
+        <DCArtboardC id="s11" label="11 · Analytics" width={W} height={H}>
+          <Frame active="analytics" title="Analytics"><window.S11_Analytics/></Frame>
+        </DCArtboardC>
+        <DCArtboardC id="s12" label="12 · CCM config" width={W} height={H}>
+          <Frame active="ccm" title="CCM config"><window.S12_CCMConfig/></Frame>
+        </DCArtboardC>
+      </DCSectionC>
+
+      <DCSectionC id="plan-review" title="Plan review" subtitle="Pre-execution approval flow · different aesthetic from CCM admin">
+        <DCArtboardC id="s21" label="21 · Intent Mirror" width={1440} height={1680}>
+          <div style={{ width: 1440, height: 1680, overflow: "hidden", background: "#0a0b0d" }}>
+            <window.S21_IntentMirror/>
+          </div>
+        </DCArtboardC>
+      </DCSectionC>
+    </DesignCanvasC>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>

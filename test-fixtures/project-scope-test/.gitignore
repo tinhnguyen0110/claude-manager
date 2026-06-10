@@ -1,0 +1,11 @@
+# Runtime artifacts — reset by scripts/fixture-reset.sh before each test run
+.claude/settings.json
+.claude/settings.local.json
+.claude/agents/
+.claude/skills/
+.claude/hooks/
+.claude/mcp.json
+.claude/plugins/
+
+# Don't ignore .template files (those are the source of truth)
+!.claude/*.template

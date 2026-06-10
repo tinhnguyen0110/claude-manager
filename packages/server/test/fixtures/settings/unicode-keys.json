@@ -1,0 +1,20 @@
+{
+  "model": "claude-sonnet-4-5",
+  "theme": "dark",
+  "설정_언어": "ko-KR",
+  "🚀_launchConfig": {
+    "env": "production",
+    "region": "us-east-1"
+  },
+  "配置_项目路径": "/Users/开发者/projects/my-app",
+  "إعداد_المزود": "anthropic",
+  "café_settings": {
+    "locale": "fr-FR",
+    "encoding": "UTF-8"
+  },
+  "Ünïcödé_kéy": "ascii-value",
+  "混合_key_混合": ["value1", "value2", 3],
+  "naïve_setting": true,
+  "​_zeroWidth": "should survive",
+  "key\twith\ttabs": "tab-separated-key-value"
+}

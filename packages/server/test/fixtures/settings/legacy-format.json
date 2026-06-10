@@ -1,0 +1,38 @@
+{
+  "model": "claude-3-5-sonnet-20241022",
+  "theme": "dark",
+  "language": "en",
+  "includeGitInstructions": true,
+  "respectGitignore": true,
+  "cleanupPeriodDays": 30,
+  "env": {
+    "ANTHROPIC_API_KEY": "sk-ant-api03-legacy-placeholder",
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1"
+  },
+  "smallContextWindow": false,
+  "preferredEditorMode": "vim",
+  "diffAlgorithm": "histogram",
+  "autoApproveTools": ["Read", "LS"],
+  "networkAccessAllowed": true,
+  "checkpointingEnabled": false,
+  "maxFileSizeBytes": 10485760,
+  "contextWindowReservedTokens": 2048,
+  "shellHistory": false,
+  "confirmBeforeDelete": true,
+  "anthropicApiVersion": "2023-06-01",
+  "promptCachingEnabled": true,
+  "tokenBudgetWarningThreshold": 80,
+  "enableBetaFeatures": ["extended-cache-ttl-2024-11-13"],
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/"],
+      "disabled": false
+    },
+    "git": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-git"],
+      "disabled": false
+    }
+  }
+}

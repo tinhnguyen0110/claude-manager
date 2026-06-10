@@ -1,0 +1,18 @@
+{
+  "model": "claude-sonnet-4-5",
+  "env": {
+    "ANTHROPIC_API_KEY": "sk-ant-api03-placeholder"
+  },
+  "autoMemoryDirectory": "C:\\Users\\Developer\\.claude\\memory",
+  "plansDirectory": "C:\\Users\\Developer\\.claude\\plans",
+  "defaultShell": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+  "apiKeyHelper": "C:\\scripts\\get-api-key.ps1",
+  "windowsWorkspacePaths": [
+    "C:\\Users\\Developer\\projects\\project-a",
+    "D:\\Work\\client-projects\\project-b",
+    "\\\\server\\share\\team-project"
+  ],
+  "ccmDataDir": "C:\\ProgramData\\CCM",
+  "ccmLogFile": "C:\\ProgramData\\CCM\\logs\\ccm.log",
+  "pathSeparatorNote": "windows uses backslash — these are unknown fields and must survive verbatim"
+}
