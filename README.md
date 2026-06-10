@@ -4,7 +4,11 @@
 
 > *See what Claude is doing. Control how it behaves. Learn from every session.*
 
-🔗 **Live demo:** [demo.tinhdev.com/claude-manager](https://demo.tinhdev.com/claude-manager/) · **Portfolio:** [tinhdev.com](https://tinhdev.com)
+🔗 **Live demo:** [demo.tinhdev.com/claude-manager](https://demo.tinhdev.com/claude-manager/)
+
+![CCM — Dashboard](docs/dashboard.png)
+
+*The Dashboard: live sessions streaming over SSE, tokens-today & estimated cost, task completion, and today's activity — observability across every Claude Code session.*
 
 ---
 
@@ -55,7 +59,3 @@ Single-user dev tool on loopback. Defaults: no auth (`CCM_AUTH=required` opts in
 ## License
 
 MIT
-
----
-
-*Built by [Nguyen Van Tinh](https://tinhdev.com) — AI Automation Engineer / Solution Architect.*
